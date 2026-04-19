@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-headline: "Inter", ui-sans-serif, system-ui, sans-serif;
+  
+  --color-surface: #0e0e0e;
+  --color-surface-container: #1a1a1a;
+  --color-surface-container-low: #131313;
+  --color-surface-container-high: #1f2020;
+  --color-surface-container-highest: #262626;
+  --color-surface-bright: #2c2c2c;
+  
+  --color-on-surface: #e7e5e4;
+  --color-on-surface-variant: #acabaa;
+  
+  --color-primary: #c6c6c7;
+  --color-primary-dim: #b8b9b9;
+  --color-on-primary: #3f4041;
+  
+  --color-secondary: #9e9e9d;
+  --color-secondary-dim: #9e9e9d;
+  
+  --color-outline-variant: #484848;
+
+  --breakpoint-xs: 400px;
+}
+
+@layer base {
+  body {
+    @apply bg-surface text-on-surface antialiased selection:bg-primary/30;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+}
+
+.glass-edge {
+  background: linear-gradient(135deg, rgba(250, 249, 249, 0.1) 0%, rgba(250, 249, 249, 0) 50%);
+}
+
+.glass-highlight {
+  background: linear-gradient(135deg, rgba(250, 249, 249, 0.05) 0%, rgba(250, 249, 249, 0) 50%);
+}
+
+/* Custom scrollbar for stealth look */
+::-webkit-scrollbar {
+  width: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #262626;
+  border-radius: 10px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #484848;
+}
