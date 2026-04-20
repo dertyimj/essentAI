@@ -14,7 +14,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 // Initialize SQLite database
-const db = new Database('database.sqlite', { verbose: console.log });
+const dbPath = process.env.DATABASE_PATH || 'database.sqlite';
+const db = new Database(dbPath, { verbose: console.log });
 db.pragma('journal_mode = WAL');
 
 // Define Schemas
@@ -59,7 +60,7 @@ const authenticateToken = (req: any, res: any, next: any) => {
 
 async function startServer() {
   const app = express();
-  const PORT = 3000;
+  const PORT = process.env.PORT || 3000;
 
   app.set('trust proxy', 1); // Trust first proxy (e.g. Cloud Run, Heroku)
   app.use(express.json({ limit: '50mb' }));
