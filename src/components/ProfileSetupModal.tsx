@@ -95,25 +95,24 @@ export function ProfileSetupModal({ isOpen, onClose, isEditMode = false }: Profi
     onClose();
   };
 
-  if (!isOpen) return null;
-
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 sm:p-6 overflow-hidden">
-        <motion.div 
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={isEditMode ? onClose : undefined}
-          className="absolute inset-0 bg-black/80 backdrop-blur-xl"
-        />
+      {isOpen && (
+        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 sm:p-6 overflow-hidden">
+          <motion.div 
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={isEditMode ? onClose : undefined}
+            className="absolute inset-0 bg-black/80 backdrop-blur-xl"
+          />
 
-        <motion.div 
-          initial={{ opacity: 0, scale: 0.95, y: 20 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: 20 }}
-          className="relative bg-[#1a1a1b] w-full max-w-[420px] max-h-[90vh] rounded-[2.5rem] flex flex-col border border-white/10 shadow-[0_32px_64px_-12px_rgba(0,0,0,0.8)] overflow-hidden"
-        >
+          <motion.div 
+            initial={{ opacity: 0, scale: 0.95, y: 20 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95, y: 20 }}
+            className="relative bg-[#1a1a1b] w-full max-w-[420px] max-h-[90vh] rounded-[2.5rem] flex flex-col border border-white/10 shadow-[0_32px_64px_-12px_rgba(0,0,0,0.8)] overflow-hidden"
+          >
           {/* Edge highlights for depth as per design guidelines */}
           <div className="absolute inset-0 rounded-[2.5rem] border border-white/5 pointer-events-none" />
           
@@ -228,6 +227,7 @@ export function ProfileSetupModal({ isOpen, onClose, isEditMode = false }: Profi
           </div>
         </motion.div>
       </div>
-    </AnimatePresence>
+    )}
+  </AnimatePresence>
   );
 }

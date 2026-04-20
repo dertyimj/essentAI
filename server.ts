@@ -142,13 +142,14 @@ async function startServer() {
         );
       }
 
-      // Create local session cookie
-      const isProd = process.env.NODE_ENV === 'production';
+      // Create local session cookie - Intelligent detection for localhost vs production
+      const isSecure = req.secure || req.get('X-Forwarded-Proto') === 'https';
       const sessionToken = jwt.sign({ id: userData.id, email: userData.email }, JWT_SECRET, { expiresIn: '7d' });
+      
       res.cookie('auth_token', sessionToken, { 
         httpOnly: true, 
-        secure: isProd, // Only secure in production
-        sameSite: isProd ? 'none' : 'lax', 
+        secure: isSecure, 
+        sameSite: isSecure ? 'none' : 'lax', 
         maxAge: 7 * 24 * 60 * 60 * 1000 
       });
 
@@ -176,11 +177,11 @@ async function startServer() {
   });
 
   app.post("/api/auth/logout", (req, res) => {
-    const isProd = process.env.NODE_ENV === 'production';
+    const isSecure = req.secure || req.get('X-Forwarded-Proto') === 'https';
     res.clearCookie('auth_token', { 
       httpOnly: true, 
-      secure: isProd, 
-      sameSite: isProd ? 'none' : 'lax' 
+      secure: isSecure, 
+      sameSite: isSecure ? 'none' : 'lax' 
     });
     res.json({ success: true });
   });
