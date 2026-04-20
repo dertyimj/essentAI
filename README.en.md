@@ -5,7 +5,7 @@ An intelligent platform for transforming raw data into structured knowledge.
 ## How to run locally (localhost)
 
 ### 1. Prerequisites
-Ensure you have **Node.js** installed (version 18 or higher).
+Ensure you have **Node.js** installed (version 18 or higher)...
 
 ### 2. Installation
 ```bash
