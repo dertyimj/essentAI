@@ -6,6 +6,7 @@ import dotenv from "dotenv";
 import Database from "better-sqlite3";
 import jwt from "jsonwebtoken";
 import cookieParser from "cookie-parser";
+import { GoogleGenAI } from "@google/genai";
 
 dotenv.config();
 
@@ -208,6 +209,112 @@ async function startServer() {
       mindmapsGenerated: mindmapsCount.c,
       hoursSaved: Math.round(hoursSaved * 10) / 10
     });
+  });
+
+  // Initialize Gemini AI lazily
+  const getAI = () => {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      throw new Error("GEMINI_API_KEY is not configured on the server.");
+    }
+    return new GoogleGenAI({ apiKey });
+  };
+
+  // AI Proxy Routes
+  app.post("/api/ai/flashcards", authenticateToken, async (req: any, res) => {
+    try {
+      const { fileBase64, mimeType, language } = req.body;
+      const ai = getAI();
+      
+      const langInstruction = language === 'ru' 
+        ? "Проанализируй этот документ и создай от 5 до 15 флэш-карточек (в зависимости от объема информации) для запоминания ключевых концепций. Вопросы и ответы должны быть МАКСИМАЛЬНО краткими (строго не более 10-15 слов на сторону), чтобы текст идеально помещался на маленькой карточке на экране телефона. Не генерируй длинные абзацы или списки. Верни результат СТРОГО в формате JSON: { \"cards\": [{ \"front\": \"Короткий вопрос\", \"back\": \"Короткий ответ\" }] }. Используй РУССКИЙ язык."
+        : "Analyze this document and create 5 to 15 flashcards (depending on the volume of information) to memorize key concepts. Questions and answers MUST be EXTREMELY concise (strictly no more than 10-15 words per side), so the text fits perfectly on a small mobile card screen. Do not generate long paragraphs or lists. Return the result STRICTLY in JSON format: { \"cards\": [{ \"front\": \"Short question\", \"back\": \"Short answer\" }] }. Use ENGLISH.";
+
+      const response = await ai.getGenerativeModel({
+        model: "gemini-1.5-flash",
+        systemInstruction: "You are an expert cognitive architect. Your task is to extract key concepts into flashcards. Output valid JSON matching the schema.",
+      }).generateContent({
+        contents: [{
+          role: "user",
+          parts: [
+            { inlineData: { data: fileBase64, mimeType: mimeType || "application/pdf" } },
+            { text: langInstruction },
+          ],
+        }],
+        generationConfig: {
+          responseMimeType: "application/json",
+        }
+      });
+
+      res.json(JSON.parse(response.response.text()));
+    } catch (error: any) {
+      console.error("AI Error:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/ai/mindmap", authenticateToken, async (req: any, res) => {
+    try {
+      const { fileBase64, mimeType, language } = req.body;
+      const ai = getAI();
+      
+      const prompt = language === 'ru'
+        ? "Проанализируй этот документ. Создай иерархическую интеллект-карту. Выдели центральную тему, от нее 3-6 основных веток, а от них еще по 2-4 подветки (в зависимости от объема). Верни результат СТРОГО в формате JSON: { \"name\": \"Центральная тема\", \"children\": [ { \"name\": \"Ветка 1\", \"children\": [ { \"name\": \"Подветка 1.1\" } ] } ] }. Используй РУССКИЙ язык."
+        : "Analyze this document. Create a hierarchical mind map. Extract the central theme, 3-6 main branches, and 2-4 sub-branches for each (depending on size). Return the result STRICTLY in JSON format: { \"name\": \"Central Theme\", \"children\": [ { \"name\": \"Branch 1\", \"children\": [ { \"name\": \"Sub-branch 1.1\" } ] } ] }. Use ENGLISH.";
+
+      const response = await ai.getGenerativeModel({
+        model: "gemini-1.5-flash",
+        systemInstruction: "You are a structural analyst. Your output must be valid JSON matching the requested recursive schema. No conversational text."
+      }).generateContent({
+        contents: [{
+          role: "user",
+          parts: [
+            { inlineData: { data: fileBase64, mimeType: mimeType || "application/pdf" } },
+            { text: prompt }
+          ]
+        }],
+        generationConfig: {
+          responseMimeType: "application/json",
+        }
+      });
+
+      res.json(JSON.parse(response.response.text()));
+    } catch (error: any) {
+      console.error("AI Error:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/ai/chat", authenticateToken, async (req: any, res) => {
+    try {
+      const { message, history, context, language } = req.body;
+      const ai = getAI();
+
+      const systemInstruction = `
+        You are "mrmaks", a highly intelligent cognitive assistant.
+        Your goal is to help the user understand the following document context:
+        ---
+        ${context}
+        ---
+        Always respond in ${language === 'ru' ? 'Russian' : 'English'}.
+        Be concise, professional, and insightful. 
+      `;
+
+      const model = ai.getGenerativeModel({
+        model: "gemini-1.5-flash",
+        systemInstruction,
+      });
+
+      const chat = model.startChat({
+        history: history || []
+      });
+
+      const response = await chat.sendMessage(message);
+      res.json({ text: response.response.text() });
+    } catch (error: any) {
+      console.error("Chat AI Error:", error);
+      res.status(500).json({ error: error.message });
+    }
   });
 
   // API Routes
