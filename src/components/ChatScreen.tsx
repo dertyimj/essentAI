@@ -4,6 +4,7 @@ import { ArrowLeft, Send, Sparkles, User, Bot, Loader2 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useLanguage } from '../services/i18n';
 import ReactMarkdown from 'react-markdown';
+import { chatWithAI } from '../services/gemini';
 
 interface Message {
   role: 'user' | 'model';
@@ -39,31 +40,14 @@ export function ChatScreen({ context, onBack }: ChatScreenProps) {
     setIsLoading(true);
 
     try {
-      // Build history for the server
+      // Build history for Gemini
       const history = messages.map(m => ({
         role: m.role === 'model' ? 'model' : 'user',
         parts: [{ text: m.text }]
       }));
 
-      const response = await fetch('/api/ai/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ 
-          message: userMessage, 
-          history,
-          context,
-          language 
-        })
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || 'Failed to connect to mrmaks.');
-      }
-
-      const data = await response.json();
-      setMessages(prev => [...prev, { role: 'model', text: data.text }]);
+      const text = await chatWithAI(userMessage, history, context, language);
+      setMessages(prev => [...prev, { role: 'model', text }]);
     } catch (error) {
       console.error("Chat Error:", error);
       setMessages(prev => [...prev, { role: 'model', text: "Error: Failed to connect to mrmaks." }]);
