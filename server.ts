@@ -7,6 +7,7 @@ import Database from "better-sqlite3";
 import jwt from "jsonwebtoken";
 import cookieParser from "cookie-parser";
 import fs from "fs";
+import { GoogleGenAI } from "@google/genai";
 
 dotenv.config();
 
@@ -14,8 +15,12 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 // Initialize SQLite database
-const dbPath = process.env.DATABASE_PATH || 'database.sqlite';
-const db = new Database(dbPath, { verbose: console.log });
+const isAmvera = fs.existsSync('/data');
+const defaultDbPath = isAmvera ? '/data/database.sqlite' : 'database.sqlite';
+const dbPath = process.env.DATABASE_PATH || defaultDbPath;
+
+console.log(`[essentAI] Using database at: ${dbPath}`);
+const db = new Database(dbPath, { verbose: (msg) => console.log(`[DB] ${msg}`) });
 db.pragma('journal_mode = WAL');
 
 // Define Schemas
@@ -242,18 +247,111 @@ async function startServer() {
         doc.flashcardsData ? JSON.stringify(doc.flashcardsData) : null,
         doc.mindMapData ? JSON.stringify(doc.mindMapData) : null
       );
-      res.status(201).json(doc);
+      res.json(doc);
     } catch (e: any) {
       res.status(500).json({ error: e.message });
     }
   });
 
+  // AI Proxy Routes
+  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || '' });
+
+  app.post("/api/ai/flashcards", authenticateToken, async (req: any, res) => {
+    try {
+      const { fileBase64, mimeType, language } = req.body;
+      const langInstruction = language === 'ru' 
+        ? "Проанализируй этот документ и создай от 5 до 15 флэш-карточек (в зависимости от объема информации) для запоминания ключевых концепций. Вопросы и ответы должны быть МАКСИМАЛЬНО краткими (строго не более 10-15 слов на сторону), чтобы текст идеально помещался на маленькой карточке на экране телефона. Не генерируй длинные абзацы или списки. Верни результат СТРОГО в формате JSON: { \"cards\": [{ \"front\": \"Короткий вопрос\", \"back\": \"Короткий ответ\" }] }. Используй РУССКИЙ язык."
+        : "Analyze this document and create 5 to 15 flashcards (depending on the volume of information) to memorize key concepts. Questions and answers MUST be EXTREMELY concise (strictly no more than 10-15 words per side), so the text fits perfectly on a small mobile card screen. Do not generate long paragraphs or lists. Return the result STRICTLY in JSON format: { \"cards\": [{ \"front\": \"Short question\", \"back\": \"Short answer\" }] }. Use ENGLISH.";
+
+      const response = await ai.models.generateContent({
+        model: "gemini-3-flash-preview",
+        contents: [{
+          role: "user",
+          parts: [
+            { inlineData: { data: fileBase64, mimeType: mimeType || "application/pdf" } },
+            { text: langInstruction },
+          ],
+        }],
+        config: {
+          responseMimeType: "application/json",
+          systemInstruction: "You are an expert cognitive architect. Your task is to extract key concepts into flashcards. Output valid JSON matching the schema.",
+        }
+      });
+
+      res.json(JSON.parse(response.text || '{}'));
+    } catch (error: any) {
+      console.error("AI Error (Flashcards):", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/ai/mindmap", authenticateToken, async (req: any, res) => {
+    try {
+      const { fileBase64, mimeType, language } = req.body;
+      const prompt = language === 'ru'
+        ? "Проанализируй этот документ. Создай иерархическую интеллект-карту. Выдели центральную тему, от нее 3-6 основных веток, а от них еще по 2-4 подветки (в зависимости от объема). Верни результат СТРОГО в формате JSON: { \"name\": \"Центральная тема\", \"children\": [ { \"name\": \"Ветка 1\", \"children\": [ { \"name\": \"Подветка 1.1\" } ] } ] }. Используй РУССКИЙ язык."
+        : "Analyze this document. Create a hierarchical mind map. Extract the central theme, 3-6 main branches, and 2-4 sub-branches for each (depending on size). Return the result STRICTLY in JSON format: { \"name\": \"Central Theme\", \"children\": [ { \"name\": \"Branch 1\", \"children\": [ { \"name\": \"Sub-branch 1.1\" } ] } ] }. Use ENGLISH.";
+
+      const response = await ai.models.generateContent({
+        model: "gemini-3-flash-preview",
+        contents: [{
+          role: "user",
+          parts: [
+            { inlineData: { data: fileBase64, mimeType: mimeType || "application/pdf" } },
+            { text: prompt }
+          ]
+        }],
+        config: {
+          responseMimeType: "application/json",
+          systemInstruction: "You are a structural analyst. Your output must be valid JSON matching the requested recursive schema. No conversational text."
+        }
+      });
+
+      res.json(JSON.parse(response.text || '{}'));
+    } catch (error: any) {
+      console.error("AI Error (Mindmap):", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/ai/chat", authenticateToken, async (req: any, res) => {
+    try {
+      const { message, history, context, language } = req.body;
+      const systemInstruction = `
+        You are "mrmaks", a highly intelligent cognitive assistant.
+        Your goal is to help the user understand the following document context:
+        ---
+        ${context}
+        ---
+        Always respond in ${language === 'ru' ? 'Russian' : 'English'}.
+        Be concise, professional, and insightful. 
+      `;
+
+      const chat = ai.chats.create({
+        model: "gemini-3-flash-preview",
+        config: { systemInstruction },
+        history: history || []
+      });
+
+      const response = await chat.sendMessage(message);
+      res.json({ text: response.text });
+    } catch (error: any) {
+      console.error("Chat AI Error:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/health", (req, res) => {
+    res.json({ status: "ok", time: new Date().toISOString() });
+  });
+
   // Serve static files in production or if dist exists
   const distPath = path.join(__dirname, 'dist');
   const isProd = process.env.NODE_ENV === "production";
+  const distExists = fs.existsSync(distPath);
   
-  if (!isProd && !fs.existsSync(distPath)) {
-    console.log("[essentAI] Starting Vite middleware (Dev Mode)");
+  if (!isProd && !distExists) {
+    console.log("[essentAI] Starting Vite middleware (Development Mode)");
     const vite = await createViteServer({
       server: { 
         middlewareMode: true,
@@ -263,11 +361,21 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    console.log("[essentAI] Serving static files from", distPath);
-    app.use(express.static(distPath));
-    app.get('*', (req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
-    });
+    if (distExists) {
+      console.log("[essentAI] Serving static files from", distPath);
+      app.use(express.static(distPath));
+      app.get('*', (req, res) => {
+        res.sendFile(path.join(distPath, 'index.html'));
+      });
+    } else {
+      console.error("[essentAI] ERROR: Production mode detected but 'dist' folder is missing!");
+      console.error("[essentAI] Make sure to run 'npm run build' before starting the server.");
+      
+      // Fallback for AI Studio preview environment if it's acting weird
+      app.get('*', (req, res) => {
+        res.status(500).send("Application dist folder is missing. If you just deployed, wait for build to complete.");
+      });
+    }
   }
 
   app.listen(PORT, "0.0.0.0", () => {
