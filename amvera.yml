@@ -5,12 +5,7 @@ meta:
     version: "20"
 build:
   skip: false
-  additionalCommands: npm run build
-  artifacts:
-    dist: dist
-    server.ts: server.ts
-    package.json: package.json
-    database.sqlite: database.sqlite
+  additionalCommands: "npm run build"
 run:
   command: npm start
   persistenceMount: /data
