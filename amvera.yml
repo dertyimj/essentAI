@@ -5,9 +5,13 @@ meta:
     version: "20"
 build:
   skip: false
-  additionalCommands: null
+  additionalCommands:
+    - npm run build
   artifacts:
-    "*": /
+    dist: dist
+    server.ts: server.ts
+    package.json: package.json
+    database.sqlite: database.sqlite # Optional, but good to know
 run:
   scriptName: null
   scriptArguments: null
