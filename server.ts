@@ -7,7 +7,7 @@ import Database from "better-sqlite3";
 import jwt from "jsonwebtoken";
 import cookieParser from "cookie-parser";
 import fs from "fs";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { GoogleGenAI } from "@google/genai";
 
 dotenv.config();
 
@@ -254,7 +254,7 @@ async function startServer() {
   });
 
   // AI Proxy Routes
-  const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
+  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || '' });
 
   app.post("/api/ai/flashcards", authenticateToken, async (req: any, res) => {
     try {
@@ -263,12 +263,8 @@ async function startServer() {
         ? "Проанализируй этот документ и создай от 5 до 15 флэш-карточек (в зависимости от объема информации) для запоминания ключевых концепций. Вопросы и ответы должны быть МАКСИМАЛЬНО краткими (строго не более 10-15 слов на сторону), чтобы текст идеально помещался на маленькой карточке на экране телефона. Не генерируй длинные абзацы или списки. Верни результат СТРОГО в формате JSON: { \"cards\": [{ \"front\": \"Короткий вопрос\", \"back\": \"Короткий ответ\" }] }. Используй РУССКИЙ язык."
         : "Analyze this document and create 5 to 15 flashcards (depending on the volume of information) to memorize key concepts. Questions and answers MUST be EXTREMELY concise (strictly no more than 10-15 words per side), so the text fits perfectly on a small mobile card screen. Do not generate long paragraphs or lists. Return the result STRICTLY in JSON format: { \"cards\": [{ \"front\": \"Short question\", \"back\": \"Short answer\" }] }. Use ENGLISH.";
 
-      const model = genAI.getGenerativeModel({ 
-        model: "gemini-1.5-flash",
-        systemInstruction: "You are an expert cognitive architect. Your task is to extract key concepts into flashcards. Output valid JSON matching the schema."
-      });
-      
-      const result = await model.generateContent({
+      const result = await ai.models.generateContent({
+        model: "gemini-3-flash-preview",
         contents: [{
           role: "user",
           parts: [
@@ -276,12 +272,13 @@ async function startServer() {
             { text: langInstruction },
           ],
         }],
-        generationConfig: {
+        config: {
           responseMimeType: "application/json",
+          systemInstruction: "You are an expert cognitive architect. Your task is to extract key concepts into flashcards. Output valid JSON matching the schema.",
         }
       });
 
-      res.json(JSON.parse(result.response.text()));
+      res.json(JSON.parse(result.text || '{}'));
     } catch (error: any) {
       console.error("AI Error (Flashcards):", error);
       res.status(500).json({ error: error.message });
@@ -295,12 +292,8 @@ async function startServer() {
         ? "Проанализируй этот документ. Создай иерархическую интеллект-карту. Выдели центральную тему, от нее 3-6 основных веток, а от них еще по 2-4 подветки (в зависимости от объема). Верни результат СТРОГО в формате JSON: { \"name\": \"Центральная тема\", \"children\": [ { \"name\": \"Ветка 1\", \"children\": [ { \"name\": \"Подветка 1.1\" } ] } ] }. Используй РУССКИЙ язык."
         : "Analyze this document. Create a hierarchical mind map. Extract the central theme, 3-6 main branches, and 2-4 sub-branches for each (depending on size). Return the result STRICTLY in JSON format: { \"name\": \"Central Theme\", \"children\": [ { \"name\": \"Branch 1\", \"children\": [ { \"name\": \"Sub-branch 1.1\" } ] } ] }. Use ENGLISH.";
 
-      const model = genAI.getGenerativeModel({ 
-        model: "gemini-1.5-flash",
-        systemInstruction: "You are a structural analyst. Your output must be valid JSON matching the requested recursive schema. No conversational text."
-      });
-
-      const result = await model.generateContent({
+      const result = await ai.models.generateContent({
+        model: "gemini-3-flash-preview",
         contents: [{
           role: "user",
           parts: [
@@ -308,12 +301,13 @@ async function startServer() {
             { text: prompt }
           ]
         }],
-        generationConfig: {
+        config: {
           responseMimeType: "application/json",
+          systemInstruction: "You are a structural analyst. Your output must be valid JSON matching the requested recursive schema. No conversational text."
         }
       });
 
-      res.json(JSON.parse(result.response.text()));
+      res.json(JSON.parse(result.text || '{}'));
     } catch (error: any) {
       console.error("AI Error (Mindmap):", error);
       res.status(500).json({ error: error.message });
@@ -333,17 +327,14 @@ async function startServer() {
         Be concise, professional, and insightful. 
       `;
 
-      const model = genAI.getGenerativeModel({ 
-        model: "gemini-1.5-flash",
-        systemInstruction
-      });
-
-      const chat = model.startChat({
+      const chat = ai.chats.create({ 
+        model: "gemini-3-flash-preview",
+        config: { systemInstruction },
         history: history || []
       });
 
-      const result = await chat.sendMessage(message);
-      res.json({ text: result.response.text() });
+      const result = await chat.sendMessage({ message });
+      res.json({ text: result.text });
     } catch (error: any) {
       console.error("Chat AI Error:", error);
       res.status(500).json({ error: error.message });
