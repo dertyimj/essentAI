@@ -164,13 +164,21 @@ const LanguageContext = createContext<LanguageContextType | undefined>(undefined
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [language, setLanguage] = useState<Language>(() => {
-    const saved = localStorage.getItem('essentai-lang');
-    return (saved as Language) || 'ru';
+    try {
+      const saved = localStorage.getItem('essentai-lang');
+      return (saved === 'en' || saved === 'ru') ? (saved as Language) : 'ru';
+    } catch (e) {
+      return 'ru';
+    }
   });
 
   const handleSetLanguage = (lang: Language) => {
     setLanguage(lang);
-    localStorage.setItem('essentai-lang', lang);
+    try {
+      localStorage.setItem('essentai-lang', lang);
+    } catch (e) {
+      console.warn("Failed to save language to localStorage");
+    }
   };
 
   const t = (key: string) => {
